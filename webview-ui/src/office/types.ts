@@ -190,4 +190,6 @@ export interface Character {
   matrixEffectSeeds: number[];
   /** Workspace folder name (only set for multi-root workspaces) */
   folderName?: string;
+  /** Agent role name extracted from YAML frontmatter (e.g. "repo-architect") */
+  roleName?: string;
 }

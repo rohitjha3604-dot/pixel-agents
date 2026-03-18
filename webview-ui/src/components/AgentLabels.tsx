@@ -4,6 +4,28 @@ import type { SubagentCharacter } from '../hooks/useExtensionMessages.js';
 import type { OfficeState } from '../office/engine/officeState.js';
 import { CharacterState, TILE_SIZE } from '../office/types.js';
 
+/** Role abbreviations for badge display */
+const ROLE_ABBREVIATIONS: Record<string, string> = {
+  'agent-ceo': 'CEO',
+  'repo-architect': 'ARCH',
+  'feature-implementer': 'IMPL',
+  'voice-runtime': 'RT',
+  'quality-gate': 'QG',
+  'truth-governor': 'TG',
+  'stack-radar': 'SR',
+};
+
+/** Badge colors matching role palette assignments */
+const ROLE_BADGE_COLORS: Record<string, string> = {
+  'agent-ceo': '#e06c75',
+  'repo-architect': '#61afef',
+  'feature-implementer': '#98c379',
+  'voice-runtime': '#c678dd',
+  'quality-gate': '#e5c07b',
+  'truth-governor': '#56b6c2',
+  'stack-radar': '#d19a66',
+};
+
 interface AgentLabelsProps {
   officeState: OfficeState;
   agents: number[];
@@ -47,10 +69,12 @@ export function AgentLabels({
   const deviceOffsetX = Math.floor((canvasW - mapW) / 2) + Math.round(panRef.current.x);
   const deviceOffsetY = Math.floor((canvasH - mapH) / 2) + Math.round(panRef.current.y);
 
-  // Build sub-agent label lookup
+  // Build sub-agent label and role lookup
   const subLabelMap = new Map<number, string>();
+  const subRoleMap = new Map<number, string>();
   for (const sub of subagentCharacters) {
     subLabelMap.set(sub.id, sub.label);
+    if (sub.roleName) subRoleMap.set(sub.id, sub.roleName);
   }
 
   // All character IDs to render labels for (regular agents + sub-agents)
@@ -79,7 +103,10 @@ export function AgentLabels({
           dotColor = 'var(--vscode-charts-blue, #3794ff)';
         }
 
+        const roleName = subRoleMap.get(id) || officeState.characters.get(id)?.roleName;
         const labelText = subLabelMap.get(id) || `Agent #${id}`;
+        const badgeAbbr = roleName ? ROLE_ABBREVIATIONS[roleName] : undefined;
+        const badgeColor = roleName ? ROLE_BADGE_COLORS[roleName] : undefined;
 
         return (
           <div
@@ -124,6 +151,23 @@ export function AgentLabels({
             >
               {labelText}
             </span>
+            {badgeAbbr && (
+              <span
+                style={{
+                  fontSize: '10px',
+                  fontWeight: 700,
+                  color: '#1e1e2e',
+                  background: badgeColor || '#888',
+                  padding: '0 4px',
+                  borderRadius: 3,
+                  marginTop: 1,
+                  letterSpacing: '0.5px',
+                  lineHeight: '14px',
+                }}
+              >
+                {badgeAbbr}
+              </span>
+            )}
           </div>
         );
       })}

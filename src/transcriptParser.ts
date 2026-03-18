@@ -16,7 +16,31 @@ import {
 } from './timerManager.js';
 import type { AgentState } from './types.js';
 
+/** Message payload for agentToolStart, extended with optional role */
+interface AgentToolStartMessage {
+  type: 'agentToolStart';
+  id: number;
+  toolId: string;
+  status: string;
+  roleName?: string;
+}
+
 export const PERMISSION_EXEMPT_TOOLS = new Set(['Task', 'Agent', 'AskUserQuestion']);
+
+/**
+ * Extract agent role name from YAML frontmatter in agent prompt.
+ * Fallback chain: YAML name -> subagent_type -> null
+ */
+export function extractAgentRole(input: Record<string, unknown>): string | null {
+  if (typeof input.prompt === 'string') {
+    const match = input.prompt.match(/^---\s*\n[\s\S]*?^name:\s*(.+?)\s*$/m);
+    if (match) return match[1];
+  }
+  if (typeof input.subagent_type === 'string' && input.subagent_type) {
+    return input.subagent_type;
+  }
+  return null;
+}
 
 export function formatToolStatus(toolName: string, input: Record<string, unknown>): string {
   const base = (p: unknown) => (typeof p === 'string' ? path.basename(p) : '');
@@ -29,6 +53,12 @@ export function formatToolStatus(toolName: string, input: Record<string, unknown
       return `Writing ${base(input.file_path)}`;
     case 'Bash': {
       const cmd = (input.command as string) || '';
+      if (/consult-gpt\.sh|api\.openai\.com\/v1\/chat\/completions/.test(cmd)) {
+        return 'Consulting GPT-5.4';
+      }
+      if (/consult-gemini\.py|generativelanguage\.googleapis\.com/.test(cmd)) {
+        return 'Consulting Gemini 3.1 Pro';
+      }
       return `Running: ${cmd.length > BASH_COMMAND_DISPLAY_MAX_LENGTH ? cmd.slice(0, BASH_COMMAND_DISPLAY_MAX_LENGTH) + '\u2026' : cmd}`;
     }
     case 'Glob':
@@ -41,9 +71,11 @@ export function formatToolStatus(toolName: string, input: Record<string, unknown
       return 'Searching the web';
     case 'Task':
     case 'Agent': {
+      const role = toolName === 'Agent' ? extractAgentRole(input) : null;
       const desc = typeof input.description === 'string' ? input.description : '';
-      return desc
-        ? `Subtask: ${desc.length > TASK_DESCRIPTION_DISPLAY_MAX_LENGTH ? desc.slice(0, TASK_DESCRIPTION_DISPLAY_MAX_LENGTH) + '\u2026' : desc}`
+      const label = role || desc;
+      return label
+        ? `Subtask: ${label.length > TASK_DESCRIPTION_DISPLAY_MAX_LENGTH ? label.slice(0, TASK_DESCRIPTION_DISPLAY_MAX_LENGTH) + '\u2026' : label}`
         : 'Running subtask';
     }
     case 'AskUserQuestion':
@@ -96,12 +128,17 @@ export function processTranscriptLine(
             if (!PERMISSION_EXEMPT_TOOLS.has(toolName)) {
               hasNonExemptTool = true;
             }
-            webview?.postMessage({
+            const toolStartMsg: AgentToolStartMessage = {
               type: 'agentToolStart',
               id: agentId,
               toolId: block.id,
               status,
-            });
+            };
+            if (toolName === 'Agent') {
+              const role = extractAgentRole(block.input || {});
+              if (role) toolStartMsg.roleName = role;
+            }
+            webview?.postMessage(toolStartMsg);
           }
         }
         if (hasNonExemptTool) {

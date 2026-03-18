@@ -34,6 +34,17 @@ import { CharacterState, Direction, MATRIX_EFFECT_DURATION, TILE_SIZE } from '..
 import { createCharacter, updateCharacter } from './characters.js';
 import { matrixEffectSeeds } from './matrixEffect.js';
 
+/** Deterministic palette assignment for known agent roles */
+const ROLE_PALETTE_MAP: Record<string, { palette: number; hueShift: number }> = {
+  'agent-ceo': { palette: 0, hueShift: 0 },
+  'repo-architect': { palette: 1, hueShift: 0 },
+  'feature-implementer': { palette: 2, hueShift: 0 },
+  'voice-runtime': { palette: 3, hueShift: 0 },
+  'quality-gate': { palette: 4, hueShift: 0 },
+  'truth-governor': { palette: 5, hueShift: 0 },
+  'stack-radar': { palette: 0, hueShift: HUE_SHIFT_MIN_DEG },
+};
+
 export class OfficeState {
   layout: OfficeLayout;
   tileMap: TileTypeVal[][];
@@ -380,15 +391,16 @@ export class OfficeState {
     return true;
   }
 
-  /** Create a sub-agent character with the parent's palette. Returns the sub-agent ID. */
-  addSubagent(parentAgentId: number, parentToolId: string): number {
+  /** Create a sub-agent character. Uses role-based palette if roleName is known, else inherits parent's. */
+  addSubagent(parentAgentId: number, parentToolId: string, roleName?: string): number {
     const key = `${parentAgentId}:${parentToolId}`;
     if (this.subagentIdMap.has(key)) return this.subagentIdMap.get(key)!;
 
     const id = this.nextSubagentId--;
     const parentCh = this.characters.get(parentAgentId);
-    const palette = parentCh ? parentCh.palette : 0;
-    const hueShift = parentCh ? parentCh.hueShift : 0;
+    const rolePalette = roleName ? ROLE_PALETTE_MAP[roleName] : undefined;
+    const palette = rolePalette ? rolePalette.palette : parentCh ? parentCh.palette : 0;
+    const hueShift = rolePalette ? rolePalette.hueShift : parentCh ? parentCh.hueShift : 0;
 
     // Find the free seat closest to the parent agent
     const parentCol = parentCh ? parentCh.tileCol : 0;
@@ -435,6 +447,7 @@ export class OfficeState {
     }
     ch.isSubagent = true;
     ch.parentAgentId = parentAgentId;
+    if (roleName) ch.roleName = roleName;
     ch.matrixEffect = 'spawn';
     ch.matrixEffectTimer = 0;
     ch.matrixEffectSeeds = matrixEffectSeeds();

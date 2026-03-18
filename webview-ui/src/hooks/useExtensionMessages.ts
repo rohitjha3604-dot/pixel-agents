@@ -16,6 +16,7 @@ export interface SubagentCharacter {
   parentAgentId: number;
   parentToolId: string;
   label: string;
+  roleName?: string;
 }
 
 export interface FurnitureAsset {
@@ -198,6 +199,7 @@ export function useExtensionMessages(
         const id = msg.id as number;
         const toolId = msg.toolId as string;
         const status = msg.status as string;
+        const roleName = (msg.roleName as string) || undefined;
         setAgentTools((prev) => {
           const list = prev[id] || [];
           if (list.some((t) => t.toolId === toolId)) return prev;
@@ -209,11 +211,14 @@ export function useExtensionMessages(
         os.clearPermissionBubble(id);
         // Create sub-agent character for Task tool subtasks
         if (status.startsWith('Subtask:')) {
-          const label = status.slice('Subtask:'.length).trim();
-          const subId = os.addSubagent(id, toolId);
+          const label = roleName || status.slice('Subtask:'.length).trim();
+          const subId = os.addSubagent(id, toolId, roleName);
           setSubagentCharacters((prev) => {
             if (prev.some((s) => s.id === subId)) return prev;
-            return [...prev, { id: subId, parentAgentId: id, parentToolId: toolId, label }];
+            return [
+              ...prev,
+              { id: subId, parentAgentId: id, parentToolId: toolId, label, roleName },
+            ];
           });
         }
       } else if (msg.type === 'agentToolDone') {
